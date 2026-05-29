@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Velutti · Control de Inventario</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231D9E75'/><text x='16' y='22' text-anchor='middle' font-size='16' fill='white' font-family='sans-serif' font-weight='bold'>V</text></svg>">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --green:#1D9E75; --green-light:#E1F5EE; --green-dark:#085041;
+    --blue:#185FA5; --blue-light:#E6F1FB;
+    --amber:#BA7517; --amber-light:#FAEEDA;
+    --red:#A32D2D; --red-light:#FCEBEB;
+    --bg:#f8f8f6; --surface:#ffffff; --surface2:#f1f0eb;
+    --border:rgba(0,0,0,0.1); --border2:rgba(0,0,0,0.06);
+    --text:#1a1a18; --text2:#73726c; --text3:#a0a09a;
+    --radius:8px; --radius-lg:12px;
+    --font:'Inter',system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#111110; --surface:#1c1c1a; --surface2:#252523;
+      --border:rgba(255,255,255,0.12); --border2:rgba(255,255,255,0.06);
+      --text:#e8e8e2; --text2:#9a9991; --text3:#5f5e5a;
+      --green-light:#04342C; --blue-light:#042C53; --amber-light:#412402; --red-light:#501313;
+    }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+  a{color:var(--green)}
+
+  /* Layout */
+  .app{display:flex;flex-direction:column;min-height:100vh}
+  .header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 1.5rem;height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+  .header-left{display:flex;align-items:center;gap:12px}
+  .logo-mark{background:var(--green);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:5px;letter-spacing:.08em;text-transform:uppercase}
+  .header-title{font-size:14px;font-weight:500}
+  .header-sub{font-size:11px;color:var(--text2)}
+  .header-right{display:flex;gap:8px;align-items:center}
+  .main{flex:1;padding:1.5rem;max-width:1400px;margin:0 auto;width:100%}
+
+  /* Buttons */
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;height:34px;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;cursor:pointer;transition:all .15s;font-family:var(--font);white-space:nowrap}
+  .btn:hover{background:var(--surface2);border-color:var(--border)}
+  .btn-primary{background:var(--green);color:#fff;border-color:var(--green)}
+  .btn-primary:hover{background:var(--green-dark);border-color:var(--green-dark)}
+  .btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  /* Upload zone */
+  .upload-section{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 56px);padding:2rem}
+  .upload-card{background:var(--surface);border:2px dashed var(--border);border-radius:var(--radius-lg);padding:3rem 2rem;text-align:center;cursor:pointer;max-width:480px;width:100%;transition:border-color .2s}
+  .upload-card:hover{border-color:var(--green)}
+  .upload-icon{width:48px;height:48px;background:var(--green-light);border-radius:var(--radius-lg);display:flex;align-items:center;justify-content:center;margin:0 auto 1rem}
+  .upload-icon svg{width:24px;height:24px;stroke:var(--green);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .upload-title{font-size:16px;font-weight:500;margin-bottom:6px}
+  .upload-sub{font-size:12px;color:var(--text2);margin-bottom:1rem}
+  .upload-formats{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+  .format-tag{background:var(--surface2);color:var(--text2);font-size:11px;padding:2px 8px;border-radius:3px;border:1px solid var(--border2)}
+  .upload-cols{margin-top:1.5rem;background:var(--surface2);border-radius:var(--radius);padding:.75rem 1rem;text-align:left}
+  .upload-cols p{font-size:11px;color:var(--text2);margin-bottom:6px;font-weight:500}
+  .upload-cols ul{list-style:none;display:flex;flex-direction:column;gap:3px}
+  .upload-cols li{font-size:11px;color:var(--text3);display:flex;align-items:center;gap:6px}
+  .upload-cols li::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0}
+  #fileInput{display:none}
+
+  /* Metrics */
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:1.25rem}
+  .metric{background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius-lg);padding:1rem 1.25rem}
+  .metric-label{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+  .metric-value{font-size:24px;font-weight:600;line-height:1.1}
+  .metric-sub{font-size:11px;color:var(--text2);margin-top:4px}
+  .c-green{color:var(--green)}.c-blue{color:var(--blue)}.c-amber{color:var(--amber)}.c-red{color:var(--red)}
+
+  /* Tabs */
+  .tabs-bar{display:flex;gap:0;margin-bottom:1rem;border-bottom:1px solid var(--border)}
+  .tab-btn{font-size:13px;padding:8px 16px;cursor:pointer;background:none;border:none;border-bottom:2px solid transparent;color:var(--text2);font-family:var(--font);margin-bottom:-1px;transition:all .15s}
+  .tab-btn:hover{color:var(--text)}
+  .tab-btn.active{color:var(--green);border-bottom-color:var(--green);font-weight:500}
+
+  /* Charts row */
+  .charts-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1.25rem}
+  @media(max-width:680px){.charts-row{grid-template-columns:1fr}}
+  .chart-card{background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius-lg);padding:1rem 1.25rem}
+  .chart-card-title{font-size:12px;color:var(--text2);margin-bottom:10px;font-weight:500}
+
+  /* Controls */
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:.75rem;align-items:flex-end}
+  .ctrl{display:flex;flex-direction:column;gap:4px}
+  .ctrl label{font-size:11px;color:var(--text2);font-weight:500}
+  .ctrl select,.ctrl input[type=text]{font-size:12px;padding:5px 9px;height:32px;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);color:var(--text);min-width:160px;font-family:var(--font)}
+  .ctrl select:focus,.ctrl input:focus{outline:2px solid var(--green);outline-offset:0;border-color:transparent}
+
+  /* Table */
+  .table-wrap{background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius-lg);overflow:hidden;margin-bottom:1rem}
+  .table-scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead th{background:var(--surface2);color:var(--text2);font-weight:500;padding:9px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;position:relative}
+  thead th:hover{color:var(--text)}
+  thead th.num{text-align:right}
+  tbody td{padding:8px 12px;border-bottom:1px solid var(--border2);color:var(--text);white-space:nowrap;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:var(--surface2)}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;font-family:'SF Mono','Fira Code',monospace;font-size:11px}
+  td.zero{color:var(--text3)}
+  .tfoot-row td{background:var(--surface2)!important;font-weight:600;border-top:1px solid var(--border)}
+
+  /* Badges & pills */
+  .badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:3px;font-weight:600}
+  .b-match{background:var(--green-light);color:var(--green-dark)}
+  .b-nomatch{background:var(--amber-light);color:var(--amber)}
+  .b-zero{background:var(--red-light);color:var(--red)}
+  .b-low{background:var(--amber-light);color:var(--amber)}
+  .b-ok{background:var(--green-light);color:var(--green-dark)}
+  .estilo-pill{display:inline-block;font-size:11px;padding:2px 9px;border-radius:20px;background:var(--blue-light);color:var(--blue);font-weight:500}
+  .cat-tag{font-size:10px;color:var(--text3)}
+
+  /* Pct bar */
+  .pct-wrap{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+  .pct-bar-bg{width:60px;height:5px;background:var(--border);border-radius:3px;flex-shrink:0}
+  .pct-bar-fill{height:5px;border-radius:3px;background:var(--green)}
+
+  /* Pagination */
+  .pagination{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-top:1px solid var(--border2);font-size:12px;color:var(--text2)}
+  .page-btns{display:flex;gap:6px}
+
+  /* Info bar */
+  .info-bar{font-size:12px;color:var(--text2);margin-bottom:8px}
+
+  /* Sort icon */
+  .sort-ico{font-size:10px;margin-left:3px;opacity:.4}
+
+  /* Empty */
+  .empty{text-align:center;padding:3rem;color:var(--text2)}
+  .empty svg{width:40px;height:40px;stroke:var(--border);fill:none;stroke-width:1.5;margin-bottom:.75rem;display:block;margin-left:auto;margin-right:auto}
+
+  /* Footer */
+  .footer{text-align:center;padding:1rem;font-size:11px;color:var(--text3);border-top:1px solid var(--border2)}
+
+  /* Responsive */
+  @media(max-width:600px){
+    .header-sub{display:none}
+    .main{padding:1rem}
+    .metrics{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-left">
+      <span class="logo-mark">Velutti</span>
+      <div>
+        <div class="header-title">Control de Inventario</div>
+        <div class="header-sub">Stock por estilo · Defontana ERP</div>
+      </div>
+    </div>
+    <div class="header-right" id="headerActions" style="display:none">
+      <button class="btn" onclick="resetDashboard()">
+        <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg>
+        Nuevo archivo
+      </button>
+      <button class="btn" onclick="downloadCSV()">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Exportar CSV
+      </button>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- UPLOAD -->
+    <div id="uploadSection" class="upload-section">
+      <div class="upload-card" onclick="document.getElementById('fileInput').click()" id="dropZone">
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        </div>
+        <div class="upload-title">Cargar archivo de inventario</div>
+        <div class="upload-sub">Exportación Defontana ERP</div>
+        <div class="upload-formats">
+          <span class="format-tag">.xlsx</span>
+          <span class="format-tag">.xls</span>
+          <span class="format-tag">.csv</span>
+        </div>
+        <div class="upload-cols">
+          <p>Columnas esperadas:</p>
+          <ul>
+            <li>CodArticulo</li>
+            <li>Descripción Artículo</li>
+            <li>Nombre Bodega</li>
+            <li>Saldo Stock</li>
+            <li>Unidad</li>
+          </ul>
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashSection" style="display:none">
+
+      <!-- Metrics -->
+      <div class="metrics" id="metrics"></div>
+
+      <!-- Tabs -->
+      <div class="tabs-bar">
+        <button class="tab-btn active" onclick="setVista('estilos',this)">Por estilo</button>
+        <button class="tab-btn" onclick="setVista('bodegas',this)">Por bodega</button>
+        <button class="tab-btn" onclick="setVista('articulos',this)">Artículos</button>
+        <button class="tab-btn" onclick="setVista('sinmatch',this)">Sin clasificar</button>
+      </div>
+
+      <!-- VISTA: ESTILOS -->
+      <div id="vistaEstilos">
+        <div class="charts-row">
+          <div class="chart-card">
+            <div class="chart-card-title">Stock total por estilo (top 12)</div>
+            <div style="position:relative;width:100%;height:280px">
+              <canvas id="chartEstilos" role="img" aria-label="Barras horizontales de stock por estilo Velutti"></canvas>
+            </div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-card-title">Distribución por categoría</div>
+            <div style="display:flex;gap:10px;align-items:center;height:280px">
+              <div style="position:relative;flex:1;height:100%"><canvas id="chartCats" role="img" aria-label="Dona de stock por categoría de producto"></canvas></div>
+              <div id="legendCats" style="font-size:11px;color:var(--text2);display:flex;flex-direction:column;gap:7px;min-width:120px"></div>
+            </div>
+          </div>
+        </div>
+        <div class="info-bar" id="infoEstilos"></div>
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table>
+              <thead><tr>
+                <th onclick="sortE('estilo')">Estilo <span class="sort-ico" id="se-estilo"></span></th>
+                <th onclick="sortE('cat')">Categoría <span class="sort-ico" id="se-cat"></span></th>
+                <th class="num" onclick="sortE('articulos')">Artículos <span class="sort-ico" id="se-articulos"></span></th>
+                <th class="num" onclick="sortE('stock')">Stock total <span class="sort-ico" id="se-stock"></span></th>
+                <th class="num" onclick="sortE('pct')">% del total <span class="sort-ico" id="se-pct"></span></th>
+              </tr></thead>
+              <tbody id="bodyEstilos"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA: BODEGAS (pivot) -->
+      <div id="vistaBodegas" style="display:none">
+        <div class="chart-card" style="margin-bottom:1.25rem">
+          <div class="chart-card-title">Stock total por bodega</div>
+          <div style="position:relative;width:100%;height:200px">
+            <canvas id="chartBodegas" role="img" aria-label="Barras de stock total por bodega"></canvas>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="ctrl">
+            <label>Buscar artículo</label>
+            <input type="text" id="filtBuscaPivot" placeholder="Código o descripción..." oninput="renderPivot()">
+          </div>
+          <div class="ctrl">
+            <label>Estilo</label>
+            <select id="filtEstiloPivot" onchange="renderPivot()"><option value="">Todos</option></select>
+          </div>
+        </div>
+        <div class="info-bar" id="infoPivot"></div>
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table id="pivotTable">
+              <thead id="pivotHead"></thead>
+              <tbody id="pivotBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <span id="pivotInfo"></span>
+            <div class="page-btns">
+              <button class="btn" onclick="changePivotPage(-1)">&#8249;</button>
+              <button class="btn" onclick="changePivotPage(1)">&#8250;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA: ARTICULOS -->
+      <div id="vistaArticulos" style="display:none">
+        <div class="controls">
+          <div class="ctrl">
+            <label>Estilo</label>
+            <select id="filtEstilo" onchange="renderArts();artPage=1">
+              <option value="">Todos los estilos</option>
+            </select>
+          </div>
+          <div class="ctrl">
+            <label>Bodega</label>
+            <select id="filtBodega" onchange="renderArts();artPage=1"><option value="">Todas</option></select>
+          </div>
+          <div class="ctrl">
+            <label>Buscar</label>
+            <input type="text" id="filtBuscar" placeholder="Código o descripción..." oninput="renderArts();artPage=1">
+          </div>
+          <div class="ctrl">
+            <label>Stock</label>
+            <select id="filtStock" onchange="renderArts();artPage=1">
+              <option value="">Todos</option>
+              <option value="ok">Normal (≥10)</option>
+              <option value="low">Bajo (1–9)</option>
+              <option value="zero">Sin stock</option>
+            </select>
+          </div>
+        </div>
+        <div class="info-bar" id="infoArts"></div>
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table>
+              <thead><tr>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th>Estilo Velutti</th>
+                <th>Bodega</th>
+                <th class="num">Stock</th>
+                <th>Unidad</th>
+                <th>Match</th>
+              </tr></thead>
+              <tbody id="bodyArts"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <span id="artInfo"></span>
+            <div class="page-btns">
+              <button class="btn" onclick="changeArtPage(-1)">&#8249;</button>
+              <button class="btn" onclick="changeArtPage(1)">&#8250;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA: SIN MATCH -->
+      <div id="vistaSinMatch" style="display:none">
+        <div class="info-bar" id="infoSinMatch"></div>
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table>
+              <thead><tr>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th>Bodega</th>
+                <th class="num">Stock</th>
+                <th>Unidad</th>
+              </tr></thead>
+              <tbody id="bodySinMatch"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /dashSection -->
+  </main>
+
+  <footer class="footer">
+    Velutti · Control de Inventario &nbsp;·&nbsp; Datos procesados localmente en tu navegador
+  </footer>
+</div>
+
+<script>
+// ─── ESTILOS VELUTTI ───────────────────────────────────────────────────────────
+const ESTILOS = [
+  {e:'Sábanas 144 Hilos Lisas',       c:'Dormitorio · Sábanas',   k:['sabana','144','hilo','lisa']},
+  {e:'Sábanas 144 Hilos Estampadas',  c:'Dormitorio · Sábanas',   k:['sabana','144','hilo','estampada','estampado']},
+  {e:'Sábanas 144 Hilos Bordadas',    c:'Dormitorio · Sábanas',   k:['sabana','144','hilo','bordad']},
+  {e:'Sábanas 144 Hilos Broderie',    c:'Dormitorio · Sábanas',   k:['sabana','144','hilo','broderie']},
+  {e:'Sábanas 180 Hilos Lisas',       c:'Dormitorio · Sábanas',   k:['sabana','180','hilo','lisa']},
+  {e:'Sábanas 180 Hilos Estampadas',  c:'Dormitorio · Sábanas',   k:['sabana','180','hilo','estampada','estampado']},
+  {e:'Sábanas 200 Hilos Algodón',     c:'Dormitorio · Sábanas',   k:['sabana','200','hilo','algodon']},
+  {e:'Sábanas 300 Hilos Algodón',     c:'Dormitorio · Sábanas',   k:['sabana','300','hilo','algodon']},
+  {e:'Sábanas Microfibra Lisas',      c:'Dormitorio · Sábanas',   k:['sabana','microfibra','lisa']},
+  {e:'Sábanas Microfibra Estampadas', c:'Dormitorio · Sábanas',   k:['sabana','microfibra','estampada','estampado']},
+  {e:'Sábanas Microfibra Bordadas',   c:'Dormitorio · Sábanas',   k:['sabana','microfibra','bordad']},
+  {e:'Sábanas Microfibra Broderie',   c:'Dormitorio · Sábanas',   k:['sabana','microfibra','broderie']},
+  {e:'Sábanas Polar Lisas',           c:'Dormitorio · Sábanas',   k:['sabana','polar','lisa']},
+  {e:'Sábanas Polar Estampadas',      c:'Dormitorio · Sábanas',   k:['sabana','polar','estampada','estampado']},
+  {e:'Sábanas Polar Bordadas',        c:'Dormitorio · Sábanas',   k:['sabana','polar','bordad']},
+  {e:'Sábanas Polar Broderie',        c:'Dormitorio · Sábanas',   k:['sabana','polar','broderie']},
+  {e:'Sábanas Cationic Estampadas',   c:'Dormitorio · Sábanas',   k:['sabana','cationic']},
+  {e:'Colchas Lisas',                 c:'Dormitorio · Colchas',   k:['colcha','lisa']},
+  {e:'Colchas Bordadas',              c:'Dormitorio · Colchas',   k:['colcha','bordad']},
+  {e:'Colchas Estampadas',            c:'Dormitorio · Colchas',   k:['colcha','estampada','estampado']},
+  {e:'Colchas Jacquard',              c:'Dormitorio · Colchas',   k:['colcha','jacquard']},
+  {e:'Colchas Lisa Premium',          c:'Dormitorio · Colchas',   k:['colcha','premium']},
+  {e:'Colchas Sherpa Lisas',          c:'Dormitorio · Colchas',   k:['colcha','sherpa','lisa']},
+  {e:'Colchas Sherpa Estampada',      c:'Dormitorio · Colchas',   k:['colcha','sherpa','estampada','estampado']},
+  {e:'Plumones Estampados',           c:'Dormitorio · Plumones',  k:['plumon','estampada','estampado']},
+  {e:'Plumones Sherpa Liso',          c:'Dormitorio · Plumones',  k:['plumon','sherpa','liso','lisa']},
+  {e:'Plumones Sherpa Premium',       c:'Dormitorio · Plumones',  k:['plumon','sherpa','premium']},
+  {e:'Plumones Velvet',               c:'Dormitorio · Plumones',  k:['plumon','velvet','liso','lisa']},
+  {e:'Plumones Velvet Estampados',    c:'Dormitorio · Plumones',  k:['plumon','velvet','estampada','estampado']},
+  {e:'Frazadas Sherpa',               c:'Dormitorio · Frazadas',  k:['frazada','sherpa']},
+  {e:'Frazadas Flannel',              c:'Dormitorio · Frazadas',  k:['frazada','flannel']},
+  {e:'Frazadas Lana',                 c:'Dormitorio · Frazadas',  k:['frazada','lana']},
+  {e:'Frazadas Acrílico y Poliéster', c:'Dormitorio · Frazadas',  k:['frazada','acrilico','poliester']},
+  {e:'Frazadas Lana Acrílico y Poliéster',c:'Dormitorio · Frazadas',k:['frazada','lana','acrilico']},
+  {e:'Mantas Velvet',                 c:'Dormitorio · Mantas',    k:['manta','velvet']},
+  {e:'Mantas Colores',                c:'Dormitorio · Mantas',    k:['manta','color']},
+  {e:'Manta Tejida',                  c:'Dormitorio · Mantas',    k:['manta','tejida','tejido']},
+  {e:'Cortinas Blackout',             c:'Dormitorio · Cortinas',  k:['cortina','blackout']},
+  {e:'Cortinas Hogar',                c:'Dormitorio · Cortinas',  k:['cortina','hogar']},
+  {e:'Cortinas Velvet',               c:'Dormitorio · Cortinas',  k:['cortina','velvet']},
+  {e:'Almohadas 300 Hilos',           c:'Dormitorio · Almohadas', k:['almohada','300','hilo']},
+  {e:'Fundas 150 Hilos',              c:'Dormitorio · Fundas',    k:['funda','150','hilo']},
+  {e:'Cubrecolchones Impermeables',   c:'Dormitorio · Cubrecolchón',k:['cubrecolchon','impermeable']},
+  {e:'Velos Bordados',                c:'Dormitorio · Velos',     k:['velo','bordad','dormitorio']},
+  {e:'Juego Toallas Algodón Bordado', c:'Baño · Toallas',         k:['juego','toalla','algodon','bordad']},
+  {e:'Juego Toallas Algodón Jacquard',c:'Baño · Toallas',         k:['juego','toalla','algodon','jacquard']},
+  {e:'Juego Toallas Algodón Liso',    c:'Baño · Toallas',         k:['juego','toalla','algodon','liso','lisa']},
+  {e:'Toallas Algodón Lisas',         c:'Baño · Toallas',         k:['toalla','algodon','lisa','liso']},
+  {e:'Toallas Algodón Estampadas',    c:'Baño · Toallas',         k:['toalla','algodon','estampada','estampado']},
+  {e:'Toallas Algodón Bebé',          c:'Baño · Toallas',         k:['toalla','algodon','bebe']},
+  {e:'Toallas Algodón Cabello',       c:'Baño · Toallas',         k:['toalla','algodon','cabello']},
+  {e:'Toallas Algodón Visita',        c:'Baño · Toallas',         k:['toalla','algodon','visita']},
+  {e:'Toallas Lisas Algodón Jacquard',c:'Baño · Toallas',         k:['toalla','algodon','jacquard','lisa','liso']},
+  {e:'Batas Algodón',                 c:'Baño · Batas',           k:['bata','algodon']},
+  {e:'Pisos Algodón Baño',            c:'Baño · Pisos',           k:['piso','algodon','bano']},
+  {e:'Mantel Lino',                   c:'Cocina · Manteles',      k:['mantel','lino']},
+  {e:'Paño Cocina Algodón',           c:'Cocina · Paños',         k:['pano','cocina','algodon']},
+  {e:'Velos Cocina',                  c:'Cocina · Velos',         k:['velo','cocina']},
+];
+
+const CAT_COLORS = ['#5DCAA5','#378ADD','#EF9F27','#D4537E','#7F77DD','#D85A30','#639922','#5F5E5A'];
+
+function n(s){return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()}
+
+function matchEstilo(desc){
+  const d=n(desc); let best=0, res=null;
+  for(const e of ESTILOS){
+    const score=e.k.filter(k=>d.includes(k)).length/e.k.length;
+    if(score>best){best=score;res=e;}
+  }
+  return best>=0.5?{estilo:res.e,cat:res.c,score:Math.round(best*100)}:null;
+}
+
+// ─── STATE ─────────────────────────────────────────────────────────────────────
+let raw=[], enriched=[], estilosSum=[], bodegas=[], pivotRows=[];
+let vista='estilos', sortColE='stock', sortDirE=-1;
+let artPage=1, pivotPage=1, pageSz=25;
+let charts={};
+
+// ─── COLUMN MAPPING ────────────────────────────────────────────────────────────
+const COLS={
+  cod:['codarticulo','cod articulo','codart','sku','código','codigo'],
+  desc:['descripcion articulo','descripción artículo','descripcion','descripción','nombre articulo','desc articulo'],
+  bodega:['nombre bodega','bodega','nombrebodega'],
+  stock:['saldo stock','saldostock','stock','saldo','qty','cantidad','existencia'],
+  unidad:['unidad','unit','um','unidad medida']
+};
+function mapCols(headers){
+  const nh=headers.map(n), m={};
+  for(const[f,al]of Object.entries(COLS)){for(const a of al){const i=nh.indexOf(n(a));if(i!==-1){m[f]=i;break}}}
+  return m;
+}
+
+// ─── FILE LOADING ──────────────────────────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f)return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const wb=XLSX.read(ev.target.result,{type:'binary'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      if(rows.length<2){alert('El archivo parece estar vacío.');return}
+      const headers=rows[0].map(h=>String(h));
+      const m=mapCols(headers);
+      if(m.desc===undefined||m.stock===undefined){
+        alert('No se encontraron columnas de descripción o stock.\nEncabezados detectados:\n'+headers.join(' | '));return;
+      }
+      raw=rows.slice(1).filter(r=>r.some(c=>c!=='')).map(r=>({
+        cod:m.cod!==undefined?String(r[m.cod]||'').trim():'',
+        desc:String(r[m.desc]||'').trim(),
+        bodega:m.bodega!==undefined?String(r[m.bodega]||'').trim():'',
+        stock:parseFloat(String(r[m.stock]||'0').replace(',','.'))||0,
+        unidad:m.unidad!==undefined?String(r[m.unidad]||'').trim():''
+      }));
+      buildData(); initDashboard();
+    }catch(err){alert('Error al leer el archivo: '+err.message);}
+  };
+  reader.readAsBinaryString(f);
+});
+
+// drag & drop
+const dz=document.getElementById('dropZone');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.style.borderColor='var(--green)'});
+dz.addEventListener('dragleave',()=>{dz.style.borderColor=''});
+dz.addEventListener('drop',e=>{
+  e.preventDefault();dz.style.borderColor='';
+  const f=e.dataTransfer.files[0];
+  if(f){const dt=new DataTransfer();dt.items.add(f);document.getElementById('fileInput').files=dt.files;document.getElementById('fileInput').dispatchEvent(new Event('change'));}
+});
+
+// ─── BUILD DATA ────────────────────────────────────────────────────────────────
+function buildData(){
+  enriched=raw.map(r=>{
+    const m=matchEstilo(r.desc);
+    return{...r,estilo:m?m.estilo:'Sin clasificar',cat:m?m.cat:'Sin clasificar',score:m?m.score:0,matched:!!m};
+  });
+
+  // estilos summary
+  const em={};
+  enriched.forEach(r=>{
+    if(!em[r.estilo])em[r.estilo]={estilo:r.estilo,cat:r.cat,stock:0,arts:new Set()};
+    em[r.estilo].stock+=r.stock; em[r.estilo].arts.add(r.cod||r.desc);
+  });
+  const tot=enriched.reduce((s,r)=>s+r.stock,0)||1;
+  estilosSum=Object.values(em).map(e=>({...e,articulos:e.arts.size,pct:e.stock/tot*100}));
+  estilosSum.sort((a,b)=>b.stock-a.stock);
+
+  // bodegas
+  bodegas=[...new Set(raw.map(r=>r.bodega).filter(Boolean))].sort();
+
+  // pivot rows (by cod+desc)
+  const pm={};
+  enriched.forEach(r=>{
+    const key=r.cod+'||'+r.desc;
+    if(!pm[key])pm[key]={cod:r.cod,desc:r.desc,estilo:r.estilo,cat:r.cat,unidad:r.unidad,stocks:{}};
+    pm[key].stocks[r.bodega]=(pm[key].stocks[r.bodega]||0)+r.stock;
+  });
+  pivotRows=Object.values(pm).map(p=>({...p,total:bodegas.reduce((s,b)=>s+(p.stocks[b]||0),0)}));
+  pivotRows.sort((a,b)=>b.total-a.total);
+
+  // populate selects
+  const estilosUnicos=[...new Set(enriched.map(r=>r.estilo))].sort();
+  document.getElementById('filtEstilo').innerHTML='<option value="">Todos los estilos</option>'+estilosUnicos.map(e=>`<option>${e}</option>`).join('');
+  document.getElementById('filtEstiloPivot').innerHTML='<option value="">Todos</option>'+estilosUnicos.map(e=>`<option>${e}</option>`).join('');
+  document.getElementById('filtBodega').innerHTML='<option value="">Todas</option>'+bodegas.map(b=>`<option>${b}</option>`).join('');
+}
+
+function initDashboard(){
+  document.getElementById('uploadSection').style.display='none';
+  document.getElementById('dashSection').style.display='block';
+  document.getElementById('headerActions').style.display='flex';
+  renderMetrics();
+  renderEstilos();
+}
+
+// ─── METRICS ──────────────────────────────────────────────────────────────────
+function renderMetrics(){
+  const total=enriched.reduce((s,r)=>s+r.stock,0);
+  const matched=enriched.filter(r=>r.matched).length;
+  const sinMatch=enriched.filter(r=>!r.matched).length;
+  const estilosCount=new Set(enriched.filter(r=>r.matched).map(r=>r.estilo)).size;
+  document.getElementById('metrics').innerHTML=`
+    <div class="metric"><div class="metric-label">Stock total</div><div class="metric-value c-green">${Math.round(total).toLocaleString('es-CL')}</div><div class="metric-sub">unidades</div></div>
+    <div class="metric"><div class="metric-label">Estilos</div><div class="metric-value c-blue">${estilosCount}</div><div class="metric-sub">detectados</div></div>
+    <div class="metric"><div class="metric-label">Bodegas</div><div class="metric-value" style="color:var(--text)">${bodegas.length}</div><div class="metric-sub">activas</div></div>
+    <div class="metric"><div class="metric-label">Artículos clasificados</div><div class="metric-value c-green">${matched.toLocaleString('es-CL')}</div><div class="metric-sub">${Math.round(matched/(enriched.length||1)*100)}% del total</div></div>
+    <div class="metric"><div class="metric-label">Sin clasificar</div><div class="metric-value c-amber">${sinMatch.toLocaleString('es-CL')}</div><div class="metric-sub">revisar descripción</div></div>
+  `;
+}
+
+// ─── VISTA ESTILOS ────────────────────────────────────────────────────────────
+function sortE(col){
+  if(sortColE===col)sortDirE*=-1; else{sortColE=col;sortDirE=col==='estilo'||col==='cat'?1:-1}
+  renderEstilos();
+}
+
+function renderEstilos(){
+  estilosSum.sort((a,b)=>{
+    const av=a[sortColE]==='cat'?a.cat:a[sortColE], bv=b[sortColE]==='cat'?b.cat:b[sortColE];
+    if(typeof av==='number')return(av-bv)*sortDirE;
+    return String(av).localeCompare(String(bv),'es')*sortDirE;
+  });
+
+  const isDark=matchMedia('(prefers-color-scheme:dark)').matches;
+  const tc=isDark?'#9a9991':'#73726c', gc=isDark?'rgba(255,255,255,0.07)':'rgba(0,0,0,0.04)';
+
+  // bar chart
+  const top12=estilosSum.filter(e=>e.estilo!=='Sin clasificar').slice(0,12);
+  if(charts.estilos)charts.estilos.destroy();
+  charts.estilos=new Chart(document.getElementById('chartEstilos'),{
+    type:'bar',
+    data:{labels:top12.map(e=>e.estilo.length>20?e.estilo.slice(0,19)+'…':e.estilo),
+          datasets:[{label:'Stock',data:top12.map(e=>Math.round(e.stock)),backgroundColor:'#5DCAA5',borderRadius:3,barThickness:18}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:tc,font:{size:10}},grid:{color:gc}},y:{ticks:{color:tc,font:{size:10}},grid:{display:false}}}}
+  });
+
+  // donut by categoria
+  const catMap={};
+  estilosSum.filter(e=>e.estilo!=='Sin clasificar').forEach(e=>{
+    const c=e.cat.split('·')[0].trim();
+    catMap[c]=(catMap[c]||0)+e.stock;
+  });
+  const catLabels=Object.keys(catMap), catVals=Object.values(catMap);
+  if(charts.cats)charts.cats.destroy();
+  charts.cats=new Chart(document.getElementById('chartCats'),{
+    type:'doughnut',
+    data:{labels:catLabels,datasets:[{data:catVals.map(Math.round),backgroundColor:CAT_COLORS,borderWidth:2,borderColor:isDark?'#1c1c1a':'#fff'}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{display:false}}}
+  });
+  const totCat=catVals.reduce((s,v)=>s+v,0)||1;
+  document.getElementById('legendCats').innerHTML=catLabels.map((l,i)=>`
+    <span style="display:flex;align-items:center;gap:5px">
+      <span style="width:9px;height:9px;border-radius:2px;background:${CAT_COLORS[i]};flex-shrink:0"></span>
+      <span>${l}</span>
+      <span style="margin-left:auto;font-weight:500;color:var(--text)">${Math.round(catVals[i]/totCat*100)}%</span>
+    </span>`).join('');
+
+  const totStock=estilosSum.reduce((s,e)=>s+e.stock,0)||1;
+  const maxPct=Math.max(...estilosSum.map(e=>e.pct),1);
+  const sico=col=>sortColE===col?(sortDirE===1?' ↑':' ↓'):'';
+  ['estilo','cat','articulos','stock','pct'].forEach(c=>{const el=document.getElementById('se-'+c);if(el)el.textContent=sico(c)});
+
+  document.getElementById('infoEstilos').textContent=estilosSum.length+' estilos · '+enriched.length.toLocaleString('es-CL')+' registros';
+  document.getElementById('bodyEstilos').innerHTML=estilosSum.map(e=>`<tr>
+    <td>${e.estilo==='Sin clasificar'?`<span style="color:var(--text2)">${e.estilo}</span>`:`<span class="estilo-pill">${e.estilo}</span>`}</td>
+    <td><span class="cat-tag">${e.cat}</span></td>
+    <td class="num">${e.articulos}</td>
+    <td class="num">${Math.round(e.stock).toLocaleString('es-CL')}</td>
+    <td class="num">
+      <div class="pct-wrap">${e.pct.toFixed(1)}%
+        <div class="pct-bar-bg"><div class="pct-bar-fill" style="width:${Math.min(e.pct/maxPct*100,100)}%"></div></div>
+      </div>
+    </td>
+  </tr>`).join('')+`<tr class="tfoot-row">
+    <td colspan="2">Total general</td>
+    <td class="num">${enriched.length.toLocaleString('es-CL')}</td>
+    <td class="num">${Math.round(totStock).toLocaleString('es-CL')}</td>
+    <td class="num">100%</td>
+  </tr>`;
+}
+
+// ─── VISTA BODEGAS (pivot) ────────────────────────────────────────────────────
+function renderPivot(){
+  const q=n(document.getElementById('filtBuscaPivot').value);
+  const fe=document.getElementById('filtEstiloPivot').value;
+  const rows=pivotRows.filter(r=>{
+    if(fe&&r.estilo!==fe)return false;
+    if(q&&!n(r.cod).includes(q)&&!n(r.desc).includes(q))return false;
+    return true;
+  });
+
+  const isDark=matchMedia('(prefers-color-scheme:dark)').matches;
+  const tc=isDark?'#9a9991':'#73726c', gc=isDark?'rgba(255,255,255,0.07)':'rgba(0,0,0,0.04)';
+  const bodStocks=bodegas.map(b=>Math.round(raw.filter(r=>r.bodega===b).reduce((s,r)=>s+r.stock,0)));
+  if(charts.bodegas)charts.bodegas.destroy();
+  charts.bodegas=new Chart(document.getElementById('chartBodegas'),{
+    type:'bar',
+    data:{labels:bodegas.map(b=>b.length>16?b.slice(0,15)+'…':b),
+          datasets:[{label:'Stock',data:bodStocks,backgroundColor:'#378ADD',borderRadius:3,barThickness:24}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:tc,font:{size:10}},grid:{display:false}},y:{ticks:{color:tc,font:{size:10}},grid:{color:gc}}}}
+  });
+
+  const start=(pivotPage-1)*pageSz;
+  const page=rows.slice(start,start+pageSz);
+
+  // head
+  document.getElementById('pivotHead').innerHTML=`<tr>
+    <th>Código</th><th>Descripción</th><th>Estilo</th>
+    ${bodegas.map(b=>`<th class="num" title="${b}">${b.length>12?b.slice(0,11)+'…':b}</th>`).join('')}
+    <th class="num" style="background:var(--surface2)">Total</th>
+  </tr>`;
+
+  const totBod={};bodegas.forEach(b=>{totBod[b]=rows.reduce((s,r)=>s+(r.stocks[b]||0),0)});
+  const grandTot=rows.reduce((s,r)=>s+r.total,0);
+
+  document.getElementById('pivotBody').innerHTML=page.length?page.map(r=>`<tr>
+    <td style="font-family:monospace;font-size:11px">${r.cod}</td>
+    <td>${r.desc}</td>
+    <td><span class="estilo-pill" style="font-size:10px">${r.estilo}</span></td>
+    ${bodegas.map(b=>{const v=r.stocks[b]||0;return`<td class="num${v===0?' zero':''}">${v===0?'–':v.toLocaleString('es-CL',{maximumFractionDigits:2})}</td>`}).join('')}
+    <td class="num" style="font-weight:600;background:var(--surface2)">${r.total.toLocaleString('es-CL',{maximumFractionDigits:2})}</td>
+  </tr>`).join('')+`<tr class="tfoot-row">
+    <td colspan="3">Total (${rows.length} artículos)</td>
+    ${bodegas.map(b=>`<td class="num">${Math.round(totBod[b]).toLocaleString('es-CL')}</td>`).join('')}
+    <td class="num">${Math.round(grandTot).toLocaleString('es-CL')}</td>
+  </tr>`:'<tr><td colspan="'+(4+bodegas.length)+'" class="empty">Sin resultados</td></tr>';
+
+  const pages=Math.ceil(rows.length/pageSz)||1;
+  document.getElementById('infoPivot').textContent=`Mostrando ${Math.min(start+1,rows.length)}–${Math.min(start+pageSz,rows.length)} de ${rows.length.toLocaleString('es-CL')} artículos`;
+  document.getElementById('pivotInfo').textContent=`Pág. ${pivotPage} / ${pages}`;
+}
+
+function changePivotPage(d){
+  const q=n(document.getElementById('filtBuscaPivot').value);
+  const fe=document.getElementById('filtEstiloPivot').value;
+  const rows=pivotRows.filter(r=>(!fe||r.estilo===fe)&&(!q||n(r.cod).includes(q)||n(r.desc).includes(q)));
+  const pages=Math.ceil(rows.length/pageSz)||1;
+  pivotPage=Math.max(1,Math.min(pivotPage+d,pages));
+  renderPivot();
+}
+
+// ─── VISTA ARTICULOS ──────────────────────────────────────────────────────────
+function renderArts(){
+  const fe=document.getElementById('filtEstilo').value;
+  const fb=document.getElementById('filtBodega').value;
+  const q=n(document.getElementById('filtBuscar').value);
+  const fs=document.getElementById('filtStock').value;
+  const rows=enriched.filter(r=>{
+    if(fe&&r.estilo!==fe)return false;
+    if(fb&&r.bodega!==fb)return false;
+    if(q&&!n(r.cod).includes(q)&&!n(r.desc).includes(q))return false;
+    if(fs==='ok'&&r.stock<10)return false;
+    if(fs==='low'&&(r.stock<=0||r.stock>=10))return false;
+    if(fs==='zero'&&r.stock>0)return false;
+    return true;
+  });
+  const start=(artPage-1)*pageSz;
+  const page=rows.slice(start,start+pageSz);
+  document.getElementById('infoArts').textContent=rows.length.toLocaleString('es-CL')+' registros';
+  document.getElementById('bodyArts').innerHTML=page.length?page.map(r=>`<tr>
+    <td style="font-family:monospace;font-size:11px">${r.cod}</td>
+    <td>${r.desc}</td>
+    <td>${r.matched?`<span class="estilo-pill" style="font-size:10px">${r.estilo}</span>`:'<span style="color:var(--text3)">—</span>'}</td>
+    <td style="font-size:11px;color:var(--text2)">${r.bodega}</td>
+    <td class="num">${r.stock.toLocaleString('es-CL',{maximumFractionDigits:2})}</td>
+    <td>${r.unidad}</td>
+    <td>${r.matched?`<span class="badge b-match">${r.score}%</span>`:'<span class="badge b-nomatch">sin match</span>'}</td>
+  </tr>`).join(''):'<tr><td colspan="7" class="empty">Sin resultados</td></tr>';
+  const pages=Math.ceil(rows.length/pageSz)||1;
+  document.getElementById('artInfo').textContent=`Pág. ${artPage} / ${pages} · ${Math.min(start+1,rows.length)}–${Math.min(start+pageSz,rows.length)} de ${rows.length.toLocaleString('es-CL')}`;
+}
+
+function changeArtPage(d){
+  const fe=document.getElementById('filtEstilo').value,fb=document.getElementById('filtBodega').value,q=n(document.getElementById('filtBuscar').value),fs=document.getElementById('filtStock').value;
+  const rows=enriched.filter(r=>(!fe||r.estilo===fe)&&(!fb||r.bodega===fb)&&(!q||n(r.cod).includes(q)||n(r.desc).includes(q))&&(fs==='ok'?r.stock>=10:fs==='low'?r.stock>0&&r.stock<10:fs==='zero'?r.stock<=0:true));
+  const pages=Math.ceil(rows.length/pageSz)||1;
+  artPage=Math.max(1,Math.min(artPage+d,pages));
+  renderArts();
+}
+
+// ─── VISTA SIN MATCH ──────────────────────────────────────────────────────────
+function renderSinMatch(){
+  const rows=enriched.filter(r=>!r.matched);
+  document.getElementById('infoSinMatch').textContent=rows.length+' artículos sin clasificar — la descripción no coincidió con ningún estilo del catálogo Velutti';
+  document.getElementById('bodySinMatch').innerHTML=rows.length?rows.map(r=>`<tr>
+    <td style="font-family:monospace;font-size:11px">${r.cod}</td>
+    <td>${r.desc}</td>
+    <td style="font-size:11px;color:var(--text2)">${r.bodega}</td>
+    <td class="num">${r.stock.toLocaleString('es-CL',{maximumFractionDigits:2})}</td>
+    <td>${r.unidad}</td>
+  </tr>`).join(''):'<tr><td colspan="5" class="empty">¡Todos los artículos fueron clasificados!</td></tr>';
+}
+
+// ─── TAB SWITCHING ────────────────────────────────────────────────────────────
+function setVista(v, el){
+  vista=v;
+  document.querySelectorAll('.tab-btn').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['Estilos','Bodegas','Articulos','SinMatch'].forEach(x=>document.getElementById('vista'+x).style.display='none');
+  document.getElementById('vista'+({estilos:'Estilos',bodegas:'Bodegas',articulos:'Articulos',sinmatch:'SinMatch'}[v])).style.display='';
+  if(v==='estilos')renderEstilos();
+  if(v==='bodegas'){pivotPage=1;renderPivot();}
+  if(v==='articulos'){artPage=1;renderArts();}
+  if(v==='sinmatch')renderSinMatch();
+}
+
+// ─── EXPORT ───────────────────────────────────────────────────────────────────
+function downloadCSV(){
+  if(!enriched.length)return;
+  const rows=[['CodArticulo','Descripción','Estilo Velutti','Categoría','% Match','Bodega','Stock','Unidad'],
+    ...enriched.map(r=>[r.cod,r.desc,r.estilo,r.cat,r.score+'%',r.bodega,r.stock,r.unidad])];
+  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
+  a.download='stock_por_estilo_velutti.csv';a.click();
+}
+
+function resetDashboard(){
+  if(!confirm('¿Cargar un nuevo archivo? Se perderán los datos actuales.'))return;
+  raw=[];enriched=[];estilosSum=[];bodegas=[];pivotRows=[];
+  Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});charts={};
+  document.getElementById('dashSection').style.display='none';
+  document.getElementById('uploadSection').style.display='flex';
+  document.getElementById('headerActions').style.display='none';
+  document.getElementById('fileInput').value='';
+}
+</script>
+</body>
+</html>
